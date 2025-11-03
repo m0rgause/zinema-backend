@@ -1,8 +1,12 @@
 import winston from "winston";
 import { config } from "../config";
 
+/**
+ * Winston Logger
+ * Untuk logging aplikasi dengan berbagai level
+ */
 export const logger = winston.createLogger({
-  level: config.logLevel,
+  level: config.logging.level,
   format: winston.format.combine(
     winston.format.timestamp(),
     winston.format.errors({ stack: true }),
@@ -13,6 +17,7 @@ export const logger = winston.createLogger({
     })
   ),
   transports: [
+    // Console output dengan warna
     new winston.transports.Console({
       format: winston.format.combine(
         winston.format.colorize(),
@@ -21,12 +26,14 @@ export const logger = winston.createLogger({
         })
       ),
     }),
+    // Error log file
     new winston.transports.File({
-      filename: "error.log",
+      filename: "logs/error.log",
       level: "error",
     }),
+    // Combined log file
     new winston.transports.File({
-      filename: "combined.log",
+      filename: "logs/combined.log",
     }),
   ],
 });
