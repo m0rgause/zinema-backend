@@ -1,0 +1,372 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Idlix Scraper REST API Database Schema
+// Based on ERD analysis from static HTML pages
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==================== ENUMS ====================
+
+enum ContentType {
+  MOVIE
+  SERIES
+}
+
+enum ScraperType {
+  HOME
+  LATEST_MOVIES
+  SERIES_LIST
+  MOVIE_DETAIL
+  SERIES_DETAIL
+  SEARCH
+}
+
+enum ScraperStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+// ==================== CORE MODELS ====================
+
+model Content {
+  id    String      @id @default(cuid())
+  slug  String      @unique
+  title String
+  type  ContentType
+
+  // Basic Info
+  posterUrl   String?
+  backdropUrl String?
+  synopsis    String?   @db.Text
+  releaseDate DateTime?
+  year        Int?
+
+  // Ratings
+  rating      Float?
+  ratingCount Int    @default(0)
+
+  // Movie specific fields
+  duration Int? // in minutes
+
+  // Series specific fields
+  totalSeasons  Int?
+  totalEpisodes Int?
+  status        String? // Ongoing, Completed, etc.
+
+  // Quality & Meta
+  quality String? // Bluray, WEB-DL, etc.
+
+  // Stats
+  viewCount Int @default(0)
+
+  // Timestamps
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  publishedAt DateTime?
+
+  // Relations
+  genres        ContentGenre[]
+  countries     ContentCountry[]
+  actors        ContentActor[]
+  directors     ContentDirector[]
+  keywords      ContentKeyword[]
+  seasons       Season[]
+  streamLinks   StreamLink[]
+  downloadLinks DownloadLink[]
+
+  @@index([slug])
+  @@index([type])
+  @@index([releaseDate])
+  @@index([rating])
+  @@index([year])
+  @@map("contents")
+}
+
+model Season {
+  id           String    @id @default(cuid())
+  contentId    String
+  seasonNumber Int
+  title        String?
+  overview     String?   @db.Text
+  posterUrl    String?
+  airDate      DateTime?
+  episodeCount Int?
+
+  // Timestamps
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  content  Content   @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  episodes Episode[]
+
+  @@unique([contentId, seasonNumber])
+  @@index([contentId])
+  @@map("seasons")
+}
+
+model Episode {
+  id            String    @id @default(cuid())
+  seasonId      String
+  episodeNumber Int
+  title         String?
+  overview      String?   @db.Text
+  stillUrl      String? // Episode thumbnail
+  airDate       DateTime?
+  duration      Int? // in minutes
+
+  // Timestamps
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  season        Season         @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  streamLinks   StreamLink[]
+  downloadLinks DownloadLink[]
+
+  @@unique([seasonId, episodeNumber])
+  @@index([seasonId])
+  @@map("episodes")
+}
+
+// ==================== TAXONOMY MODELS ====================
+
+model Genre {
+  id          String  @id @default(cuid())
+  slug        String  @unique
+  name        String
+  description String?
+
+  // Timestamps
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  contents ContentGenre[]
+
+  @@index([slug])
+  @@map("genres")
+}
+
+model Country {
+  id   String @id @default(cuid())
+  code String @unique // US, UK, JP, etc.
+  name String
+
+  // Timestamps
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  contents ContentCountry[]
+
+  @@index([code])
+  @@map("countries")
+}
+
+model Person {
+  id         String  @id @default(cuid())
+  slug       String  @unique
+  name       String
+  profileUrl String?
+  bio        String? @db.Text
+
+  // Timestamps
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  actedIn  ContentActor[]
+  directed ContentDirector[]
+
+  @@index([slug])
+  @@map("people")
+}
+
+model Keyword {
+  id   String @id @default(cuid())
+  slug String @unique
+  name String
+
+  // Timestamps
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  contents ContentKeyword[]
+
+  @@index([slug])
+  @@map("keywords")
+}
+
+// ==================== JUNCTION MODELS ====================
+
+model ContentGenre {
+  id        String @id @default(cuid())
+  contentId String
+  genreId   String
+
+  // Relations
+  content Content @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  genre   Genre   @relation(fields: [genreId], references: [id], onDelete: Cascade)
+
+  @@unique([contentId, genreId])
+  @@index([contentId])
+  @@index([genreId])
+  @@map("content_genres")
+}
+
+model ContentCountry {
+  id        String @id @default(cuid())
+  contentId String
+  countryId String
+
+  // Relations
+  content Content @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  country Country @relation(fields: [countryId], references: [id], onDelete: Cascade)
+
+  @@unique([contentId, countryId])
+  @@index([contentId])
+  @@index([countryId])
+  @@map("content_countries")
+}
+
+model ContentActor {
+  id        String  @id @default(cuid())
+  contentId String
+  personId  String
+  character String? // Character name if available
+  order     Int? // Order of appearance
+
+  // Relations
+  content Content @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  person  Person  @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@unique([contentId, personId])
+  @@index([contentId])
+  @@index([personId])
+  @@map("content_actors")
+}
+
+model ContentDirector {
+  id        String @id @default(cuid())
+  contentId String
+  personId  String
+
+  // Relations
+  content Content @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  person  Person  @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@unique([contentId, personId])
+  @@index([contentId])
+  @@index([personId])
+  @@map("content_directors")
+}
+
+model ContentKeyword {
+  id        String @id @default(cuid())
+  contentId String
+  keywordId String
+
+  // Relations
+  content Content @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  keyword Keyword @relation(fields: [keywordId], references: [id], onDelete: Cascade)
+
+  @@unique([contentId, keywordId])
+  @@index([contentId])
+  @@index([keywordId])
+  @@map("content_keywords")
+}
+
+// ==================== MEDIA/LINK MODELS ====================
+
+model StreamLink {
+  id         String  @id @default(cuid())
+  // Polymorphic relation (Movie or Episode)
+  contentId  String?
+  episodeId  String?
+  serverName String // STREAMP2P, EARNVIDS, etc.
+  embedUrl   String
+  quality    String? // 720p, 1080p, etc.
+  isActive   Boolean @default(true)
+
+  // Timestamps
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  content Content? @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  episode Episode? @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+
+  @@index([contentId])
+  @@index([episodeId])
+  @@map("stream_links")
+}
+
+model DownloadLink {
+  id        String  @id @default(cuid())
+  // Polymorphic relation (Movie or Episode)
+  contentId String?
+  episodeId String?
+  provider  String // MegaUp, UsersDriver, Akira, etc.
+  quality   String // 360p, 480p, 720p, 1080p, 2160p
+  format    String // MP4, MKV, etc.
+  size      String? // "500MB", "1.2GB", etc.
+  url       String
+  isActive  Boolean @default(true)
+
+  // Timestamps
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  content Content? @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  episode Episode? @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+
+  @@index([contentId])
+  @@index([episodeId])
+  @@index([quality])
+  @@map("download_links")
+}
+
+// ==================== LOGGING MODEL ====================
+
+model ScraperLog {
+  id     String        @id @default(cuid())
+  url    String
+  type   ScraperType
+  status ScraperStatus
+
+  // Stats
+  itemsFound  Int @default(0)
+  itemsSaved  Int @default(0)
+  itemsFailed Int @default(0)
+
+  // Error tracking
+  errors Json? // Store errors as JSON
+
+  // Timing
+  startedAt   DateTime
+  completedAt DateTime?
+  duration    Int? // in seconds
+
+  // Timestamps
+  createdAt DateTime @default(now())
+
+  @@index([type])
+  @@index([status])
+  @@index([createdAt])
+  @@map("scraper_logs")
+}

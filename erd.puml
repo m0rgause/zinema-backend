@@ -1,0 +1,359 @@
+@startuml idlix-scraper-erd
+
+!define Table(name,desc) class name as "desc" << (T,#FFAAAA) >>
+!define primary_key(x) <b>PK: x</b>
+!define foreign_key(x) <color:green>FK: x</color>
+!define unique(x) <color:blue>UQ: x</color>
+
+skinparam linetype ortho
+skinparam roundCorner 10
+skinparam class {
+    BackgroundColor<<Core>> LightBlue
+    BackgroundColor<<Taxonomy>> LightGreen
+    BackgroundColor<<Junction>> LightYellow
+    BackgroundColor<<Media>> LightCoral
+    BackgroundColor<<Log>> LightGray
+}
+
+' ==================== CORE ENTITIES ====================
+
+class Content <<Core>> {
+    primary_key(id: String)
+    unique(slug: String)
+    --
+    title: String
+    type: ContentType (MOVIE/SERIES)
+    --
+    posterUrl: String?
+    backdropUrl: String?
+    synopsis: Text?
+    releaseDate: DateTime?
+    year: Int?
+    --
+    rating: Float?
+    ratingCount: Int
+    --
+    duration: Int? (Movie only)
+    totalSeasons: Int? (Series only)
+    totalEpisodes: Int? (Series only)
+    status: String? (Series only)
+    --
+    quality: String?
+    viewCount: Int
+    --
+    createdAt: DateTime
+    updatedAt: DateTime
+    publishedAt: DateTime?
+}
+
+class Season <<Core>> {
+    primary_key(id: String)
+    foreign_key(contentId: String)
+    --
+    seasonNumber: Int
+    title: String?
+    overview: Text?
+    posterUrl: String?
+    airDate: DateTime?
+    episodeCount: Int?
+    --
+    createdAt: DateTime
+    updatedAt: DateTime
+    --
+    <color:blue>UQ: (contentId, seasonNumber)</color>
+}
+
+class Episode <<Core>> {
+    primary_key(id: String)
+    foreign_key(seasonId: String)
+    --
+    episodeNumber: Int
+    title: String?
+    overview: Text?
+    stillUrl: String?
+    airDate: DateTime?
+    duration: Int?
+    --
+    createdAt: DateTime
+    updatedAt: DateTime
+    --
+    <color:blue>UQ: (seasonId, episodeNumber)</color>
+}
+
+' ==================== TAXONOMY ENTITIES ====================
+
+class Genre <<Taxonomy>> {
+    primary_key(id: String)
+    unique(slug: String)
+    --
+    name: String
+    description: String?
+    --
+    createdAt: DateTime
+    updatedAt: DateTime
+}
+
+class Country <<Taxonomy>> {
+    primary_key(id: String)
+    unique(code: String)
+    --
+    name: String
+    --
+    createdAt: DateTime
+    updatedAt: DateTime
+}
+
+class Person <<Taxonomy>> {
+    primary_key(id: String)
+    unique(slug: String)
+    --
+    name: String
+    profileUrl: String?
+    bio: Text?
+    --
+    createdAt: DateTime
+    updatedAt: DateTime
+}
+
+class Keyword <<Taxonomy>> {
+    primary_key(id: String)
+    unique(slug: String)
+    --
+    name: String
+    --
+    createdAt: DateTime
+    updatedAt: DateTime
+}
+
+' ==================== JUNCTION TABLES ====================
+
+class ContentGenre <<Junction>> {
+    primary_key(id: String)
+    foreign_key(contentId: String)
+    foreign_key(genreId: String)
+    --
+    <color:blue>UQ: (contentId, genreId)</color>
+}
+
+class ContentCountry <<Junction>> {
+    primary_key(id: String)
+    foreign_key(contentId: String)
+    foreign_key(countryId: String)
+    --
+    <color:blue>UQ: (contentId, countryId)</color>
+}
+
+class ContentActor <<Junction>> {
+    primary_key(id: String)
+    foreign_key(contentId: String)
+    foreign_key(personId: String)
+    --
+    character: String?
+    order: Int?
+    --
+    <color:blue>UQ: (contentId, personId)</color>
+}
+
+class ContentDirector <<Junction>> {
+    primary_key(id: String)
+    foreign_key(contentId: String)
+    foreign_key(personId: String)
+    --
+    <color:blue>UQ: (contentId, personId)</color>
+}
+
+class ContentKeyword <<Junction>> {
+    primary_key(id: String)
+    foreign_key(contentId: String)
+    foreign_key(keywordId: String)
+    --
+    <color:blue>UQ: (contentId, keywordId)</color>
+}
+
+' ==================== MEDIA/LINK ENTITIES ====================
+
+class StreamLink <<Media>> {
+    primary_key(id: String)
+    foreign_key(contentId: String?)
+    foreign_key(episodeId: String?)
+    --
+    serverName: String
+    embedUrl: String
+    quality: String?
+    isActive: Boolean
+    --
+    createdAt: DateTime
+    updatedAt: DateTime
+    --
+    Note: Polymorphic
+    (contentId for Movies)
+    (episodeId for Series)
+}
+
+class DownloadLink <<Media>> {
+    primary_key(id: String)
+    foreign_key(contentId: String?)
+    foreign_key(episodeId: String?)
+    --
+    provider: String
+    quality: String
+    format: String
+    size: String?
+    url: String
+    isActive: Boolean
+    --
+    createdAt: DateTime
+    updatedAt: DateTime
+    --
+    Note: Polymorphic
+    (contentId for Movies)
+    (episodeId for Series)
+}
+
+' ==================== LOGGING ENTITY ====================
+
+class ScraperLog <<Log>> {
+    primary_key(id: String)
+    --
+    url: String
+    type: ScraperType
+    status: ScraperStatus
+    --
+    itemsFound: Int
+    itemsSaved: Int
+    itemsFailed: Int
+    --
+    errors: Json?
+    --
+    startedAt: DateTime
+    completedAt: DateTime?
+    duration: Int?
+    --
+    createdAt: DateTime
+}
+
+' ==================== ENUMS ====================
+
+enum ContentType {
+    MOVIE
+    SERIES
+}
+
+enum ScraperType {
+    HOME
+    LATEST_MOVIES
+    SERIES_LIST
+    MOVIE_DETAIL
+    SERIES_DETAIL
+    SEARCH
+}
+
+enum ScraperStatus {
+    PENDING
+    RUNNING
+    COMPLETED
+    FAILED
+    CANCELLED
+}
+
+' ==================== RELATIONSHIPS ====================
+
+' Content Relationships
+Content "1" -- "0..*" Season : has >
+Content "1" -- "0..*" ContentGenre : has >
+Content "1" -- "0..*" ContentCountry : has >
+Content "1" -- "0..*" ContentActor : has >
+Content "1" -- "0..*" ContentDirector : has >
+Content "1" -- "0..*" ContentKeyword : has >
+Content "1" -- "0..*" StreamLink : has > (for Movies)
+Content "1" -- "0..*" DownloadLink : has > (for Movies)
+
+' Season Relationships
+Season "1" -- "0..*" Episode : has >
+
+' Episode Relationships
+Episode "1" -- "0..*" StreamLink : has >
+Episode "1" -- "0..*" DownloadLink : has >
+
+' Taxonomy Junction Relationships
+Genre "1" -- "0..*" ContentGenre : referenced by >
+ContentGenre "0..*" -- "1" Content : references >
+
+Country "1" -- "0..*" ContentCountry : referenced by >
+ContentCountry "0..*" -- "1" Content : references >
+
+Person "1" -- "0..*" ContentActor : acts in >
+Person "1" -- "0..*" ContentDirector : directs >
+ContentActor "0..*" -- "1" Content : references >
+ContentDirector "0..*" -- "1" Content : references >
+
+Keyword "1" -- "0..*" ContentKeyword : referenced by >
+ContentKeyword "0..*" -- "1" Content : references >
+
+' Enum Relationships
+Content -- ContentType
+ScraperLog -- ScraperType
+ScraperLog -- ScraperStatus
+
+' ==================== NOTES ====================
+
+note right of Content
+  **Main polymorphic table**
+  - Handles both Movies & Series
+  - type field distinguishes content type
+  - Movie-specific: duration
+  - Series-specific: totalSeasons, 
+    totalEpisodes, status
+end note
+
+note right of StreamLink
+  **Polymorphic relationship**
+  - contentId: for Movies
+  - episodeId: for Series Episodes
+  - Only one should be filled
+end note
+
+note right of DownloadLink
+  **Polymorphic relationship**
+  - contentId: for Movies
+  - episodeId: for Series Episodes
+  - Multiple qualities supported:
+    360p, 480p, 720p, 1080p, 2160p
+  - Multiple providers:
+    MegaUp, UsersDriver, Akira, etc.
+end note
+
+note bottom of Season
+  **Series hierarchy**
+  Content (Series) → Season → Episode
+  Each season has multiple episodes
+end note
+
+note left of ScraperLog
+  **Monitoring & Logging**
+  - Tracks scraping operations
+  - Stores statistics & errors
+  - Helps debugging & monitoring
+end note
+
+' ==================== LEGEND ====================
+
+legend right
+  |<back:LightBlue>   </back>| Core Entities |
+  |<back:LightGreen>   </back>| Taxonomy Entities |
+  |<back:LightYellow>   </back>| Junction Tables |
+  |<back:LightCoral>   </back>| Media/Link Entities |
+  |<back:LightGray>   </back>| Logging Entities |
+  
+  **Indexes:**
+  - Content: slug, type, releaseDate, rating
+  - All Taxonomies: slug/code
+  - All Junctions: foreign keys
+  - Links: contentId, episodeId, quality
+  
+  **Cascade Deletes:**
+  All relations use onDelete: Cascade
+  to maintain data integrity
+endlegend
+
+@enduml
